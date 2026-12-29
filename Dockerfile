@@ -34,20 +34,29 @@ NEW="/home/node/.n8n/storage"
 if [ -d "$OLD" ] && [ -d "$NEW" ]; then
     echo "Storage conflict detected. Starting migration..."
 
+    # Copy missing files without overwriting existing files
     cp -an "$OLD/." "$NEW/"
 
-    echo "Verifying migrated files..."
+    echo "Checking for conflicting files..."
 
     (
         cd "$OLD"
         find . -type f | while IFS= read -r file; do
-            if ! cmp -s "$file" "$NEW/$file"; then
-                echo "Verification failed: $file"
-                exit 1
+            if cmp -s "$file" "$NEW/$file"; then
+                continue
+            else
+                STATUS=$?
+                if [ "$STATUS" -eq 1 ]; then
+                    echo "Conflict: keeping existing storage file: $file"
+                else
+                    echo "Unable to verify file: $file"
+                    exit "$STATUS"
+                fi
             fi
         done
     )
 
+    # Preserve the entire original directory
     BACKUP="${OLD}_backup_$(date +%Y%m%d_%H%M%S)"
     test ! -e "$BACKUP"
     mv "$OLD" "$BACKUP"
